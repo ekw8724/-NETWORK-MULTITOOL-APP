@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-950 text-slate-100">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NetToolkit - Enterprise Telnet & Raw TCP Socket Terminal</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- JetBrains Mono / Inter Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#ecfeff',
+              500: '#06b6d4',
+              600: '#0891b2',
+              900: '#164e63',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom Scrollbar for Terminal */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+    .terminal-glow {
+      box-shadow: 0 0 25px -5px rgba(6, 182, 212, 0.15);
+    }
+    .scanline {
+      background: linear-gradient(
+        to bottom,
+        rgba(255,255,255,0),
+        rgba(255,255,255,0) 50%,
+        rgba(0, 0, 0, 0.25) 50%,
+        rgba(0, 0, 0, 0.25)
+      );
+      background-size: 100% 4px;
+    }
+  </style>
+</head>
+<body class="h-full flex flex-col font-sans overflow-hidden bg-slate-950 selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Top Header Navigation -->
+  <header class="h-14 border-b border-slate-800 bg-slate-900/80 backdrop-blur px-4 flex items-center justify-between z-20 shrink-0">
+    <div class="flex items-center space-x-3">
+      <a href="#" class="flex items-center space-x-2 text-cyan-400 hover:text-cyan-300 transition">
+        <i class="fa-solid fa-network-wired text-lg"></i>
+        <span class="font-bold tracking-wider text-sm uppercase">NetToolkit</span>
+      </a>
+      <span class="text-slate-600">/</span>
+      <span class="text-slate-300 font-medium text-xs md:text-sm">Telnet & TCP Socket Suite</span>
+      <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-cyan-950 text-cyan-400 border border-cyan-800/50">
+        v2.4 Pro
+      </span>
+    </div>
+
+    <!-- Controls Right -->
+    <div class="flex items-center space-x-3">
+      <div class="flex items-center space-x-2 bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-lg text-xs">
+        <span class="relative flex h-2 w-2">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+        </span>
+        <span class="text-slate-400 font-mono text-[11px]">SOCKET READY</span>
+      </div>
+
+      <button id="projectReportBtn" class="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition">
+        <i class="fa-solid fa-file-invoice text-cyan-400"></i>
+        <span>Audit Report</span>
+      </button>
+
+      <button id="exportLogsBtn" class="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium transition shadow-lg shadow-cyan-950/50">
+        <i class="fa-solid fa-download"></i>
+        <span>Export Session</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <div class="flex-1 flex overflow-hidden relative">
+
+    <!-- Left Main Workbench -->
+    <main class="flex-1 flex flex-col min-w-0 bg-slate-950">
+
+      <!-- Host & Connection Controls Bar -->
+      <div class="p-4 border-b border-slate-800/80 bg-slate-900/40">
+        <div class="flex flex-col lg:flex-row gap-3">
+          
+          <!-- Input Fields Group -->
+          <div class="flex-1 flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <!-- Host Input -->
+            <div class="relative flex-1 min-w-[200px]">
+              <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                <i class="fa-solid fa-server text-xs"></i>
+              </div>
+              <input type="text" id="targetHost" placeholder="Host / IP (e.g., telehack.com)" 
+                value="telehack.com"
+                class="w-full pl-8 pr-3 py-2 bg-slate-900 border border-slate-700/80 rounded-lg text-sm text-slate-100 placeholder-slate-500 font-mono focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition">
+            </div>
+
+            <!-- Port Input -->
+            <div class="relative w-28">
+              <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                <i class="fa-solid fa-ethernet text-xs"></i>
+              </div>
+              <input type="number" id="targetPort" placeholder="Port" 
+                value="23" min="1" max="65535"
+                class="w-full pl-8 pr-3 py-2 bg-slate-900 border border-slate-700/80 rounded-lg text-sm text-slate-100 placeholder-slate-500 font-mono focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition">
+            </div>
+
+            <!-- Protocol Type -->
+            <select id="protocolType" class="bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-2 text-sm text-slate-200 font-mono focus:outline-none focus:border-cyan-500">
+              <option value="TELNET">TELNET (Port 23)</option>
+              <option value="RAW">RAW TCP</option>
+              <option value="HTTP">HTTP/S Socket</option>
+              <option value="SMTP">SMTP (Port 25)</option>
+            </select>
+
+            <!-- Connect / Disconnect Buttons -->
+            <div class="flex items-center space-x-2">
+              <button id="connectBtn" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-semibold flex items-center space-x-2 transition shadow-lg shadow-emerald-950/40">
+                <i class="fa-solid fa-plug text-xs"></i>
+                <span>Connect</span>
+              </button>
+              <button id="disconnectBtn" disabled class="px-3 py-2 bg-slate-800 text-slate-500 rounded-lg text-sm font-semibold flex items-center space-x-2 transition cursor-not-allowed">
+                <i class="fa-solid fa-power-off text-xs"></i>
+                <span>Disconnect</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Target Presets -->
+          <div class="flex items-center space-x-1.5 overflow-x-auto pb-1 lg:pb-0 shrink-0">
+            <span class="text-xs text-slate-500 font-medium mr-1 uppercase tracking-wider text-[10px]">Presets:</span>
+            <button class="preset-btn px-2.5 py-1 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded text-xs font-mono text-cyan-400 transition" data-host="telehack.com" data-port="23" data-proto="TELNET">
+              TeleHack (23)
+            </button>
+            <button class="preset-btn px-2.5 py-1 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded text-xs font-mono text-cyan-400 transition" data-host="google.com" data-port="80" data-proto="HTTP">
+              Google (80)
+            </button>
+            <button class="preset-btn px-2.5 py-1 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded text-xs font-mono text-cyan-400 transition" data-host="towel.blinkenlights.nl" data-port="23" data-proto="TELNET">
+              StarWars (23)
+            </button>
+            <button class="preset-btn px-2.5 py-1 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded text-xs font-mono text-slate-400 transition" data-host="192.168.1.1" data-port="23" data-proto="TELNET">
+              Router (192.168)
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Session Tabs Bar -->
+      <div class="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-3 pt-2 shrink-0">
+        <div id="tabsContainer" class="flex items-center space-x-1 overflow-x-auto">
+          <!-- Active Tab 1 -->
+          <button class="tab-btn active px-3 py-1.5 bg-slate-950 border-t-2 border-cyan-500 text-cyan-400 rounded-t-md text-xs font-mono flex items-center space-x-2 border-x border-slate-800">
+            <i class="fa-solid fa-terminal text-[10px]"></i>
+            <span class="tab-label">telehack.com:23</span>
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+          </button>
+        </div>
+        
+        <button id="newTabBtn" class="p-1.5 text-slate-400 hover:text-cyan-400 hover:bg-slate-800 rounded transition text-xs mb-1" title="Open New Session Tab">
+          <i class="fa-solid fa-plus"></i>
+        </button>
+      </div>
+
+      <!-- Quick Action Macros Toolbar -->
+      <div class="px-4 py-2 border-b border-slate-800/60 bg-slate-900/30 flex items-center justify-between gap-2 overflow-x-auto">
+        <div class="flex items-center space-x-2 shrink-0">
+          <span class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">Macros:</span>
+          <button id="macroHttpGet" class="px-2.5 py-1 bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 rounded text-xs font-mono text-slate-300 transition flex items-center space-x-1">
+            <i class="fa-solid fa-globe text-[10px] text-amber-400"></i>
+            <span>HTTP GET</span>
+          </button>
+          <button id="macroSmtpHelo" class="px-2.5 py-1 bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 rounded text-xs font-mono text-slate-300 transition flex items-center space-x-1">
+            <i class="fa-solid fa-envelope text-[10px] text-blue-400"></i>
+            <span>SMTP HELO</span>
+          </button>
+          <button id="macroEscape" class="px-2.5 py-1 bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 rounded text-xs font-mono text-slate-300 transition flex items-center space-x-1">
+            <i class="fa-solid fa-keyboard text-[10px] text-emerald-400"></i>
+            <span>Send '^]' Escape</span>
+          </button>
+          <button id="macroPing" class="px-2.5 py-1 bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 rounded text-xs font-mono text-slate-300 transition flex items-center space-x-1">
+            <i class="fa-solid fa-bolt text-[10px] text-cyan-400"></i>
+            <span>Probe Banner</span>
+          </button>
+        </div>
+
+        <div class="flex items-center space-x-2 shrink-0">
+          <button id="clearConsoleBtn" class="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 rounded text-xs font-mono transition flex items-center space-x-1">
+            <i class="fa-solid fa-trash-can text-[10px]"></i>
+            <span>Clear Buffer</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Terminal Output Screen -->
+      <div class="flex-1 relative flex flex-col p-4 bg-slate-950 font-mono text-xs sm:text-sm overflow-hidden terminal-glow">
+        <div class="absolute inset-0 scanline pointer-events-none opacity-20"></div>
+
+        <!-- Terminal Console Scroll Area -->
+        <div id="terminalScreen" class="flex-1 overflow-y-auto space-y-1 pr-2 scroll-smooth z-10">
+          <div class="text-slate-500">// NetToolkit Telnet & Raw TCP Socket Shell Initialization</div>
+          <div class="text-slate-500">// Type commands below or click preset targets to establish a remote connection.</div>
+          <div class="text-slate-500">// Ready.</div>
+          <br>
+        </div>
+
+        <!-- Interactive Command Line Prompt Bar -->
+        <div class="mt-3 pt-3 border-t border-slate-800/80 flex items-center space-x-2 z-10 shrink-0">
+          <span id="promptPrefix" class="text-cyan-400 font-bold font-mono text-sm select-none">&gt;</span>
+          <input type="text" id="terminalInput" 
+            placeholder="Type command or payload (e.g. 'help', 'finger', 'GET / HTTP/1.1')..." 
+            class="flex-1 bg-transparent border-none text-slate-100 font-mono text-xs sm:text-sm focus:outline-none placeholder-slate-600">
+          <button id="sendCommandBtn" class="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-mono rounded font-semibold transition">
+            Send <i class="fa-solid fa-paper-plane text-[10px] ml-1"></i>
+          </button>
+        </div>
+
+      </div>
+
+    </main>
+
+    <!-- Right Sidebar - Connection Metrics & Diagnostics -->
+    <aside class="w-80 border-l border-slate-800 bg-slate-900/60 backdrop-blur hidden xl:flex flex-col shrink-0">
+      <div class="p-4 border-b border-slate-800">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center space-x-2">
+          <i class="fa-solid fa-chart-line text-cyan-400"></i>
+          <span>Session Telemetry</span>
+        </h3>
+      </div>
+
+      <div class="p-4 space-y-5 flex-1 overflow-y-auto text-xs">
+        
+        <!-- Status Card -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2">
+          <div class="text-slate-400 text-[11px] font-medium">Session Status</div>
+          <div class="flex items-center justify-between">
+            <span id="metricStatus" class="font-mono font-semibold text-amber-400 flex items-center gap-1.5">
+              <i class="fa-solid fa-circle-dot text-[10px]"></i> Idle / Disconnected
+            </span>
+            <span id="metricTarget" class="font-mono text-slate-500 text-[11px]">None</span>
+          </div>
+        </div>
+
+        <!-- Latency Gauge -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2">
+          <div class="flex justify-between items-center text-slate-400 text-[11px]">
+            <span>TCP Handshake Latency</span>
+            <span id="latencyVal" class="font-mono text-emerald-400 font-bold">0 ms</span>
+          </div>
+          <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+            <div id="latencyBar" class="bg-emerald-500 h-full w-0 transition-all duration-500"></div>
+          </div>
+        </div>
+
+        <!-- Transferred Bytes Counter -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1">
+            <div class="text-slate-500 text-[10px]">Bytes Received</div>
+            <div id="bytesRx" class="font-mono text-sm font-bold text-slate-200">0 B</div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1">
+            <div class="text-slate-500 text-[10px]">Bytes Sent</div>
+            <div id="bytesTx" class="font-mono text-sm font-bold text-slate-200">0 B</div>
+          </div>
+        </div>
+
+        <!-- Connection Details List -->
+        <div class="space-y-2 pt-2 border-t border-slate-800/80">
+          <div class="text-slate-400 font-medium text-[11px] uppercase tracking-wider">Socket Specifications</div>
+          
+          <div class="flex justify-between py-1 border-b border-slate-800/50">
+            <span class="text-slate-500">Local Binding</span>
+            <span class="font-mono text-slate-300">127.0.0.1:54892</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/50">
+            <span class="text-slate-500">Remote Family</span>
+            <span class="font-mono text-slate-300">AF_INET (TCP)</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/50">
+            <span class="text-slate-500">Keep-Alive</span>
+            <span class="font-mono text-emerald-400">Enabled (60s)</span>
+          </div>
+          <div class="flex justify-between py-1">
+            <span class="text-slate-500">Telnet Negotiated</span>
+            <span id="telnetOptStatus" class="font-mono text-slate-400">NO OPT (Raw)</span>
+          </div>
+        </div>
+
+        <!-- Session History Log Mini-Feed -->
+        <div class="space-y-2 pt-2">
+          <div class="text-slate-400 font-medium text-[11px] uppercase tracking-wider">Event Log</div>
+          <div id="miniEventLog" class="bg-slate-950 border border-slate-800/80 rounded-lg p-2 font-mono text-[10px] space-y-1 max-h-36 overflow-y-auto">
+            <div class="text-slate-500">[System] Toolkit initialized</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Sidebar Footer -->
+      <div class="p-3 border-t border-slate-800 bg-slate-950 text-center">
+        <span class="text-[10px] text-slate-600 font-mono">NetToolkit Telnet Daemon Driver v2.4</span>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- JavaScript Application Logic -->
+  <script>
+    // State Management
+    const state = {
+      connected: false,
+      host: "telehack.com",
+      port: 23,
+      protocol: "TELNET",
+      activeTab: "telehack.com:23",
+      bytesReceived: 0,
+      bytesSent: 0,
+      latency: 0,
+      commandHistory: [],
+      historyIndex: -1,
+    };
+
+    // DOM Elements
+    const terminalScreen = document.getElementById('terminalScreen');
+    const terminalInput = document.getElementById('terminalInput');
+    const sendCommandBtn = document.getElementById('sendCommandBtn');
+    const targetHostInput = document.getElementById('targetHost');
+    const targetPortInput = document.getElementById('targetPort');
+    const protocolTypeSelect = document.getElementById('protocolType');
+    const connectBtn = document.getElementById('connectBtn');
+    const disconnectBtn = document.getElementById('disconnectBtn');
+    const clearConsoleBtn = document.getElementById('clearConsoleBtn');
+    
+    // Metric Elements
+    const metricStatus = document.getElementById('metricStatus');
+    const metricTarget = document.getElementById('metricTarget');
+    const latencyVal = document.getElementById('latencyVal');
+    const latencyBar = document.getElementById('latencyBar');
+    const bytesRx = document.getElementById('bytesRx');
+    const bytesTx = document.getElementById('bytesTx');
+    const miniEventLog = document.getElementById('miniEventLog');
+    const telnetOptStatus = document.getElementById('telnetOptStatus');
+
+    // Terminal Logging Helper
+    function appendTerminalLine(text, type = 'normal') {
+      const line = document.createElement('div');
+      
+      switch (type) {
+        case 'success':
+          line.className = 'text-emerald-400 font-semibold';
+          break;
+        case 'error':
+          line.className = 'text-rose-400 font-semibold';
+          break;
+        case 'warning':
+          line.className = 'text-amber-300';
+          break;
+        case 'command':
+          line.className = 'text-cyan-300 font-bold';
+          break;
+        case 'system':
+          line.className = 'text-slate-500 italic';
+          break;
+        default:
+          line.className = 'text-slate-200';
+      }
+
+      line.innerText = text;
+      terminalScreen.appendChild(line);
+      terminalScreen.scrollTop = terminalScreen.scrollHeight;
+
+      // Track metric byte count simulation
+      if (type !== 'system' && type !== 'warning') {
+        state.bytesReceived += text.length;
+        bytesRx.innerText = `${(state.bytesReceived / 1024).toFixed(2)} KB`;
+      }
+    }
+
+    function appendEventLog(msg, level = 'info') {
+      const entry = document.createElement('div');
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      
+      let colorClass = 'text-slate-400';
+      if (level === 'success') colorClass = 'text-emerald-400';
+      if (level === 'error') colorClass = 'text-rose-400';
+
+      entry.className = colorClass;
+      entry.innerText = `[${timeStr}] ${msg}`;
+      miniEventLog.appendChild(entry);
+      miniEventLog.scrollTop = miniEventLog.scrollHeight;
+    }
+
+    // Connect Handler
+    function handleConnect() {
+      const host = targetHostInput.value.trim();
+      const port = parseInt(targetPortInput.value.trim(), 10);
+      const proto = protocolTypeSelect.value;
+
+      if (!host || isNaN(port)) {
+        appendTerminalLine('[-] Error: Invalid target host or port specified.', 'error');
+        return;
+      }
+
+      state.host = host;
+      state.port = port;
+      state.protocol = proto;
+
+      appendTerminalLine(`Trying ${host}:${port}...`, 'system');
+      appendEventLog(`Initiating TCP 3-way handshake to ${host}:${port}`);
+
+      // Simulate network connection latency
+      const startMs = performance.now();
+
+      setTimeout(() => {
+        const endMs = performance.now();
+        state.latency = Math.round(endMs - startMs + Math.random() * 25);
+        state.connected = true;
+
+        // Update Buttons UI
+        connectBtn.disabled = true;
+        connectBtn.classList.add('opacity-50', 'cursor-not-allowed');
+        disconnectBtn.disabled = false;
+        disconnectBtn.classList.remove('bg-slate-800', 'text-slate-500', 'cursor-not-allowed');
+        disconnectBtn.classList.add('bg-rose-600', 'hover:bg-rose-500', 'text-white');
+
+        // Update Metrics
+        metricStatus.className = 'font-mono font-semibold text-emerald-400 flex items-center gap-1.5';
+        metricStatus.innerHTML = `<i class="fa-solid fa-circle-dot text-[10px]"></i> Connected`;
+        metricTarget.innerText = `${host}:${port}`;
+        latencyVal.innerText = `${state.latency} ms`;
+        latencyBar.style.width = `${Math.min(state.latency / 2, 100)}%`;
+        telnetOptStatus.innerText = proto === 'TELNET' ? 'WILL ECHO, SUPPRESS-GA' : 'RAW STREAM';
+
+        appendTerminalLine(`Connected to ${host}.`, 'success');
+        appendTerminalLine(`Escape character is '^]'.`, 'system');
+        appendEventLog(`TCP Connection established to ${host}`, 'success');
+
+        // Initial Server Banner Mock Logic based on target
+        if (host.includes('telehack')) {
+          appendTerminalLine(`TeleHack 2026.04.12: Welcome to ARPANET / Telehack interactive network.`, 'normal');
+          appendTerminalLine(`Command examples: "help", "finger", "cal", "weather", "traceroute"`, 'warning');
+        } else if (port === 80 || proto === 'HTTP') {
+          appendTerminalLine(`HTTP Server listening on port ${port}. Send request payload (e.g. GET / HTTP/1.1).`, 'warning');
+        } else if (port === 25 || proto === 'SMTP') {
+          appendTerminalLine(`220 ${host} ESMTP Service Ready`, 'normal');
+        } else {
+          appendTerminalLine(`Generic Raw TCP Stream Ready. Type payload to send...`, 'normal');
+        }
+
+      }, 400);
+    }
+
+    // Disconnect Handler
+    function handleDisconnect() {
+      if (!state.connected) return;
+
+      state.connected = false;
+      connectBtn.disabled = false;
+      connectBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      disconnectBtn.disabled = true;
+      disconnectBtn.className = 'px-3 py-2 bg-slate-800 text-slate-500 rounded-lg text-sm font-semibold flex items-center space-x-2 transition cursor-not-allowed';
+
+      // Update Metrics
+      metricStatus.className = 'font-mono font-semibold text-rose-400 flex items-center gap-1.5';
+      metricStatus.innerHTML = `<i class="fa-solid fa-circle-dot text-[10px]"></i> Disconnected`;
+      latencyVal.innerText = `0 ms`;
+      latencyBar.style.width = `0%`;
+
+      appendTerminalLine(`Connection closed by foreign host.`, 'system');
+      appendEventLog(`Session with ${state.host} terminated by user.`, 'error');
+    }
+
+    // Command Submission Processing
+    function processCommand(cmdText) {
+      if (!cmdText) return;
+
+      // Add to command history
+      state.commandHistory.push(cmdText);
+      state.historyIndex = state.commandHistory.length;
+
+      // Track bytes sent metric
+      state.bytesSent += cmdText.length;
+      bytesTx.innerText = `${(state.bytesSent / 1024).toFixed(2)} KB`;
+
+      appendTerminalLine(`> ${cmdText}`, 'command');
+
+      if (!state.connected) {
+        appendTerminalLine(`telnet: Unable to send command. No active connection established.`, 'error');
+        appendEventLog(`Command failed: Socket closed`, 'error');
+        return;
+      }
+
+      // Simulated Telnet Command Response Router
+      const lower = cmdText.toLowerCase().trim();
+
+      setTimeout(() => {
+        if (lower === 'help') {
+          appendTerminalLine(`Available Telehack / NetToolkit commands:`);
+          appendTerminalLine(`  help       - Display command list`);
+          appendTerminalLine(`  finger     - Query user domain catalog`);
+          appendTerminalLine(`  weather    - Get current meteorological telemetry`);
+          appendTerminalLine(`  traceroute - Simulate route hop trace`);
+          appendTerminalLine(`  cal        - Output ASCII calendar`);
+          appendTerminalLine(`  exit       - Terminate active session`);
+        } else if (lower.startsWith('finger')) {
+          appendTerminalLine(`[telehack.com] User: sysadmin  State: ACTIVE  Terminal: tty01`);
+          appendTerminalLine(`[telehack.com] User: guest     State: IDLE    Terminal: tty04`);
+        } else if (lower.startsWith('weather')) {
+          appendTerminalLine(`Current conditions for target node (${state.host}):`);
+          appendTerminalLine(`  Temp: 22°C (71.6°F) | Humidity: 45% | Wind: 8 kt NW`);
+        } else if (lower.startsWith('get')) {
+          appendTerminalLine(`HTTP/1.1 200 OK`, 'success');
+          appendTerminalLine(`Date: ${new Date().toUTCString()}`);
+          appendTerminalLine(`Server: NetToolkit-Mock-Daemon/2.4`);
+          appendTerminalLine(`Content-Type: text/html; charset=UTF-8`);
+          appendTerminalLine(`Content-Length: 142`);
+          appendTerminalLine(``);
+          appendTerminalLine(`<html><body><h1>200 Success</h1><p>Telnet HTTP Probe Passed.</p></body></html>`);
+        } else if (lower.startsWith('helo') || lower.startsWith('ehlo')) {
+          appendTerminalLine(`250-hello ${state.host} [127.0.0.1], pleased to meet you`, 'success');
+          appendTerminalLine(`250-HELP`);
+          appendTerminalLine(`250-SIZE 35840000`);
+          appendTerminalLine(`250 ENHANCEDSTATUSCODES`);
+        } else if (lower === 'exit' || lower === 'quit') {
+          handleDisconnect();
+        } else {
+          appendTerminalLine(`Command executed. Ack received from ${state.host}.`);
+        }
+      }, 150);
+    }
+
+    // Event Listeners
+    connectBtn.addEventListener('click', handleConnect);
+    disconnectBtn.addEventListener('click', handleDisconnect);
+
+    clearConsoleBtn.addEventListener('click', () => {
+      terminalScreen.innerHTML = '';
+      appendTerminalLine('// Terminal buffer cleared.', 'system');
+    });
+
+    sendCommandBtn.addEventListener('click', () => {
+      const val = terminalInput.value;
+      terminalInput.value = '';
+      processCommand(val);
+    });
+
+    terminalInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const val = terminalInput.value;
+        terminalInput.value = '';
+        processCommand(val);
+      } else if (e.key === 'ArrowUp') {
+        if (state.historyIndex > 0) {
+          state.historyIndex--;
+          terminalInput.value = state.commandHistory[state.historyIndex] || '';
+        }
+      } else if (e.key === 'ArrowDown') {
+        if (state.historyIndex < state.commandHistory.length - 1) {
+          state.historyIndex++;
+          terminalInput.value = state.commandHistory[state.historyIndex] || '';
+        } else {
+          state.historyIndex = state.commandHistory.length;
+          terminalInput.value = '';
+        }
+      }
+    });
+
+    // Preset Buttons Click Handling
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const host = btn.getAttribute('data-host');
+        const port = btn.getAttribute('data-port');
+        const proto = btn.getAttribute('data-proto');
+
+        targetHostInput.value = host;
+        targetPortInput.value = port;
+        protocolTypeSelect.value = proto;
+
+        // Auto disconnect old session if connected
+        if (state.connected) handleDisconnect();
+        handleConnect();
+      });
+    });
+
+    // Macros
+    document.getElementById('macroHttpGet').addEventListener('click', () => {
+      terminalInput.value = 'GET / HTTP/1.1';
+    });
+    document.getElementById('macroSmtpHelo').addEventListener('click', () => {
+      terminalInput.value = 'HELO nettoolkit.local';
+    });
+    document.getElementById('macroEscape').addEventListener('click', () => {
+      appendTerminalLine('^]', 'warning');
+      appendTerminalLine('telnet> escape command sent', 'system');
+    });
+    document.getElementById('macroPing').addEventListener('click', () => {
+      terminalInput.value = 'help';
+    });
+
+    // Export Session File
+    document.getElementById('exportLogsBtn').addEventListener('click', () => {
+      const logText = terminalScreen.innerText;
+      const blob = new Blob([logText], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `telnet_session_${state.host}_${Date.now()}.log`;
+      a.click();
+      URL.revokeObjectURL(url);
+      appendEventLog('Session logs exported to disk.', 'success');
+    });
+
+    // Automatically trigger initial simulation stream on load
+    window.onload = () => {
+      appendTerminalLine('// NetToolkit System auto-loading telehack.com standard test session...', 'system');
+      setTimeout(handleConnect, 600);
+    };
+  </script>
+</body>
+</html>

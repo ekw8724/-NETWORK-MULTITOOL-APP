@@ -1,0 +1,8 @@
+{
+  "name": "Net Toolkit",
+  "description": "All-in-one mobile and desktop network diagnostic suite for ping, traceroute, DNS, port scan, SSH terminal, speed test, WHOIS, CIDR, and network analysis.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
