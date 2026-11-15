@@ -19,9 +19,9 @@ import {
   analyzeMacAddress,
   parseBatchMacInput,
   mergeMacLookupV2Result,
-  MacAnalysisResult,
-  MacLookupV2Response,
-} from './src/data/ouiDatabase';
+  type MacAnalysisResult,
+  type MacLookupV2Response,
+} from './src/data/ouiDatabase.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
