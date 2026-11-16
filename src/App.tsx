@@ -23,7 +23,7 @@ import { AgentDocsView } from './components/tools/AgentDocsView';
 import { VivaReportModal } from './components/VivaReportModal';
 import { ToolId } from './types/network';
 import { getRecentToolIds, recordRecentTool, RecentToolEntry } from './utils/recentTools';
-import { LayoutGrid, ArrowLeft, Gauge, Settings, FolderPlus } from 'lucide-react';
+import { LayoutGrid, ArrowLeft, Gauge, Settings, FolderPlus, ShieldCheck } from 'lucide-react';
 
 export type NavRoute =
   | { screen: 'dashboard' }
@@ -80,6 +80,7 @@ export default function App() {
   const [recentTools, setRecentTools] = useState<RecentToolEntry[]>(() => getRecentToolIds());
   const [isMobileView, setIsMobileView] = useState<boolean>(false);
   const [isVivaOpen, setIsVivaOpen] = useState<boolean>(false);
+  const [logoError, setLogoError] = useState<boolean>(false);
 
   const currentRoute = history[history.length - 1] || { screen: 'dashboard' };
   const canGoBack = history.length > 1;
@@ -307,8 +308,8 @@ export default function App() {
           {/* Single Consistent Top App Bar (16px Bold Title + Back Button on Subpages + Settings Action) */}
           <header className="w-full h-14 border-b border-white/10 bg-[#0b0b14]/95 backdrop-blur-md sticky top-0 z-30 shrink-0">
             <div className="max-w-5xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0">
-                {canGoBack ? (
+              <div className="flex items-center gap-2.5 min-w-0">
+                {canGoBack && (
                   <button
                     onClick={handleBack}
                     aria-label="Go back"
@@ -316,7 +317,26 @@ export default function App() {
                   >
                     <ArrowLeft className="w-5 h-5" />
                   </button>
-                ) : null}
+                )}
+                <button
+                  type="button"
+                  onClick={() => selectRootTab('dashboard')}
+                  aria-label="NetToolkit Home"
+                  className="rounded-lg overflow-hidden border border-cyan-500/30 bg-[#0b1322] shrink-0 cursor-pointer hover:border-cyan-400/60 transition-colors flex items-center justify-center"
+                >
+                  {!logoError ? (
+                    <img
+                      src="/assets/aistudio/image_2c946cee.png"
+                      alt="NetToolkit"
+                      onError={() => setLogoError(true)}
+                      className={`${canGoBack ? 'w-7 h-7' : 'w-8 h-8'} object-cover block`}
+                    />
+                  ) : (
+                    <span className={`${canGoBack ? 'w-7 h-7' : 'w-8 h-8'} flex items-center justify-center text-cyan-400`}>
+                      <ShieldCheck className="w-4 h-4" />
+                    </span>
+                  )}
+                </button>
                 <h1 className="text-[16px] font-bold tracking-tight text-white whitespace-nowrap">
                   {pageTitle}
                 </h1>

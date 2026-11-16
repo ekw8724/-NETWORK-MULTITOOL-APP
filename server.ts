@@ -14,7 +14,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { Client as SSHClient } from 'ssh2';
 import ssh2Pkg from 'ssh2';
 import { spawn, exec } from 'child_process';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
 import {
   analyzeMacAddress,
   parseBatchMacInput,
@@ -49,7 +49,12 @@ function resolveServerPort(): number {
   return !Number.isNaN(envPort) && envPort > 0 ? envPort : 3000;
 }
 
-const port = resolveServerPort();
+const PORT =
+  process.env.NODE_ENV === 'production'
+    ? Number(process.env.PORT) || 3000
+    : resolveServerPort();
+const HOST = '0.0.0.0';
+const port = PORT;
 
 app.use(express.json());
 
@@ -2670,6 +2675,18 @@ app.get('/api/wifi/telemetry', async (req: Request, res: Response) => {
   });
 });
 
+function createGeminiClient(): GoogleGenAI {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
 // 12. API: Intelligent Word Problem Network Solver via Gemini AI
 app.post('/api/solve-word-problem', async (req: Request, res: Response) => {
   const { prompt } = req.body;
@@ -2679,12 +2696,12 @@ app.post('/api/solve-word-problem', async (req: Request, res: Response) => {
   }
 
   if (!process.env.GEMINI_API_KEY) {
-    res.status(503).json({ error: 'GEMINI_API_KEY not set on server, client using offline solver' });
+    res.status(503).json({ error: 'GEMINI_API_KEY is not configured. Check Settings > Secrets.' });
     return;
   }
 
   try {
-    const ai = new GoogleGenAI();
+    const ai = createGeminiClient();
     const systemInstruction = `You are an expert network engineering professor and Cisco/Juniper examiner.
 Analyze the user's networking word problem (e.g. RFC 3021 /31 point-to-point links, VLSM department sizing, ISP default gateway reverse lookup, or firewall ACL wildcard masks).
 Output strict JSON with:
@@ -2719,11 +2736,11 @@ CRITICAL NETWORKING RULES:
 Return ONLY valid raw JSON.`;
 
     const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('AI word problem request timed out')), 4500)
+      setTimeout(() => reject(new Error('AI word problem request timed out')), 15000)
     );
 
     const callPromise = ai.models.generateContent({
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -2743,6 +2760,159 @@ Return ONLY valid raw JSON.`;
   }
 
   res.status(503).json({ error: 'AI word problem solver unavailable' });
+});
+
+// 13. API: IP Calculator AI Deep Research via Gemini
+app.post('/api/ai/subnet-research', async (req: Request, res: Response) => {
+  const {
+    cidr,
+    ip,
+    prefix,
+    netmask,
+    networkIp,
+    broadcastIp,
+    firstUsable,
+    lastUsable,
+    usableHosts,
+    totalHosts,
+    wildcard,
+    ipClass,
+    isPrivate,
+    question,
+  } = req.body || {};
+
+  if (!cidr && !networkIp && !ip) {
+    res.status(400).json({ ok: false, error: 'Subnet details (cidr, networkIp, or ip) are required.' });
+    return;
+  }
+
+  res.type('application/json');
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+
+  if (!apiKey) {
+    res.status(503).json({
+      ok: false,
+      error: 'GEMINI_API_KEY is not configured. Check your API key in Settings > Secrets.',
+    });
+    return;
+  }
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    const subnetContext = [
+      `Target Input: ${cidr || `${ip || networkIp}/${prefix ?? 24}`}`,
+      `Network Address: ${networkIp || 'N/A'}`,
+      `Broadcast Address: ${broadcastIp || 'N/A'}`,
+      `Netmask: ${netmask || 'N/A'} (/${prefix ?? 'N/A'})`,
+      `Wildcard Mask: ${wildcard || 'N/A'}`,
+      `Usable Host Range: ${firstUsable || 'N/A'} - ${lastUsable || 'N/A'}`,
+      `Usable Hosts: ${usableHosts ?? 'N/A'} (Total IPs: ${totalHosts ?? 'N/A'})`,
+      `Class & Scope: ${ipClass || 'Unknown'} (${isPrivate ? 'Private RFC1918' : 'Public / Routable'})`,
+      question ? `Network Engineer Focus Question: ${String(question).trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: `Perform an architectural and operational deep research analysis for the following IPv4 subnet:\n\n${subnetContext}`,
+      config: {
+        systemInstruction:
+          'You are a Principal Network Architect (CCIE). Provide concise, actionable, technically exact IPv4 architecture, VLAN/VLSM sizing, routing/ACL wildcard rules, security pitfalls, and Cisco IOS configuration guidance grounded in the provided subnet metrics. Do not invent fake metrics.',
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            headline: {
+              type: Type.STRING,
+              description: 'Concise engineering title summarizing the subnet role and prefix.',
+            },
+            summary: {
+              type: Type.STRING,
+              description: '2-3 sentence deep engineering overview of addressing scope, capacity, and suitability.',
+            },
+            designRecommendations: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: '3-5 concrete architectural, VLAN/gateway placement, or VLSM planning tips.',
+            },
+            routingAndAclNotes: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: '2-4 routing summarization, OSPF/BGP, or wildcard ACL recommendations.',
+            },
+            securityConsiderations: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: '2-4 operational risks or security hardening checks for this block.',
+            },
+            ciscoConfigSnippet: {
+              type: Type.STRING,
+              description: 'Valid Cisco IOS interface & ACL configuration snippet using the exact subnet values.',
+            },
+          },
+          required: [
+            'headline',
+            'summary',
+            'designRecommendations',
+            'routingAndAclNotes',
+            'securityConsiderations',
+            'ciscoConfigSnippet',
+          ],
+        },
+      },
+    });
+
+    const rawText = (response.text ?? '').trim();
+    if (!rawText) {
+      res.status(502).json({ ok: false, error: 'Empty response received from Gemini model.' });
+      return;
+    }
+
+    const research = JSON.parse(rawText);
+    res.status(200).json({ ok: true, model: 'gemini-4-hydrogen', research });
+  } catch (err: any) {
+    let status = typeof err?.status === 'number' ? err.status : 500;
+    let rawMsg = typeof err?.message === 'string' ? err.message : 'AI subnet deep research request failed.';
+    let apiStatus = '';
+
+    try {
+      const parsedErr = JSON.parse(rawMsg);
+      if (parsedErr?.error) {
+        if (typeof parsedErr.error.code === 'number') status = parsedErr.error.code;
+        if (typeof parsedErr.error.status === 'string') apiStatus = parsedErr.error.status;
+        if (typeof parsedErr.error.message === 'string') rawMsg = parsedErr.error.message;
+      }
+    } catch {
+      // plain string message
+    }
+
+    let friendlyError = rawMsg;
+    if (status === 403 || apiStatus === 'PERMISSION_DENIED') {
+      friendlyError =
+        'Gemini API access requires a billing-enabled API key for this project. Please select or update your API key in Settings > Secrets.';
+    } else if (status === 429 || apiStatus === 'RESOURCE_EXHAUSTED') {
+      friendlyError =
+        'Gemini API quota limit reached. Please wait a moment or select a billing-enabled API key in Settings > Secrets.';
+    } else if (status === 400 && /api.?key/i.test(rawMsg)) {
+      friendlyError =
+        'The configured Gemini API key appears invalid. Please verify it in Settings > Secrets.';
+    }
+
+    console.warn(`[AI Subnet Research] Gemini returned ${status}${apiStatus ? ` (${apiStatus})` : ''}: ${rawMsg}`);
+    res.status(status >= 400 && status < 600 ? status : 500).json({
+      ok: false,
+      error: friendlyError,
+      requiresBillingKey: status === 403 || apiStatus === 'PERMISSION_DENIED',
+    });
+  }
 });
 
 
@@ -4320,7 +4490,11 @@ async function startServer() {
     });
   } else {
     app.use(express.static(distPath));
-    app.get('*', (_req: Request, res: Response) => {
+    app.get('*', (req: Request, res: Response) => {
+      if (req.path.startsWith('/api/')) {
+        res.status(404).json({ ok: false, error: 'API endpoint not found' });
+        return;
+      }
       res.sendFile(distIndex);
     });
     console.log('Serving production static assets from dist');
@@ -4333,8 +4507,8 @@ async function startServer() {
     }
   });
 
-  server.listen(port, '0.0.0.0', () => {
-    console.log(`Net Toolkit server running at http://0.0.0.0:${port}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`[+] NetToolkit server listening on http://${HOST}:${PORT}`);
     // Start auxiliary local sandbox SSH/Telnet daemons asynchronously after HTTP port is bound
     setImmediate(() => {
       startLocalSSHServer();

@@ -74,6 +74,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   return (
     <div className="w-full flex-1 flex flex-col bg-[#07070d] text-slate-100">
       <div className="max-w-3xl mx-auto w-full px-4 sm:px-6 py-5 space-y-6">
+        {/* App Identity Card */}
+        <section className="rounded-2xl bg-[#0f0f1b] border border-white/10 p-4 flex items-center gap-3.5">
+          <img
+            src="/assets/aistudio/image_2c946cee.png"
+            alt="NetToolkit Network Security Suite"
+            className="w-12 h-12 rounded-xl object-cover border border-cyan-500/30 shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="text-[14px] font-bold text-white leading-snug">
+              NetToolkit
+            </div>
+            <div className="text-[11px] text-slate-400 leading-snug">
+              Network Security &amp; Diagnostic Suite
+            </div>
+          </div>
+        </section>
+
         {/* Connection Status Section */}
         <section className="space-y-2">
           <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-400 px-1">
